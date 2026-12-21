@@ -1,0 +1,24 @@
+{
+  "name": "wallet-lab-webinar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wallet Lab: Playwright and Cypress labs on one small payments app",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test:pw": "playwright test",
+    "pw:ui": "playwright test --ui",
+    "pw:report": "playwright show-report",
+    "pw:defect": "playwright test --config playwright.defect.config.js",
+    "pw:engines": "playwright test --config playwright.engines.config.js",
+    "cy:open": "cypress open --e2e",
+    "test:cy": "cypress run --e2e --browser electron",
+    "cy:defect": "cypress run --e2e --browser electron --config-file cypress.defect.config.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "cypress": "16.6.0"
+  }
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Wallet Lab</title>
+<style>
+:root{--ink:#152238;--muted:#5e6b80;--brand:#0f766e;--brand-soft:#e6f4f2;--line:#e2e8f0;--bg:#f5f7fa;--red:#b4233c;--red-soft:#fdecef;--good:#0f7a3d}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select{font:inherit}button{cursor:pointer}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.3px}.brand span{color:var(--brand)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--red)}
+.field-error,.form-error{color:var(--red);font-size:14px;min-height:20px;margin-top:4px}
+.primary{margin-top:18px;width:100%;font-weight:700;padding:12px;border:0;border-radius:12px;background:var(--brand);color:#fff}.primary:disabled{opacity:.6;cursor:progress}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px}
+body{min-height:100vh;display:grid;place-items:center}main{width:min(420px,92vw)}h1{margin:14px 0 4px;font-size:28px}p{margin:0 0 10px;color:var(--muted)}.hint{margin-top:16px;font-size:13px;color:var(--muted)}
+</style></head><body>
+<main class="card"><div class="brand">wallet<span>lab</span></div><h1>Sign in</h1><p>Training sandbox. No real money moves.</p>
+<form id="login-form" novalidate>
+<label for="email">Email</label><input id="email" type="email" autocomplete="username" data-testid="login-email" aria-describedby="email-error">
+<div class="field-error" id="email-error" data-testid="email-error"></div>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" data-testid="login-password" aria-describedby="password-error">
+<div class="field-error" id="password-error" data-testid="password-error"></div>
+<button class="primary" type="submit" id="login-submit" data-testid="login-submit">Sign in</button>
+<div class="form-error" id="login-error" role="alert" data-testid="login-error"></div>
+</form>
+<div class="hint">Demo account: asha@walletlab.test · Wallet@2026</div></main>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+document.querySelectorAll('[data-testid]').forEach((e) => e.setAttribute('data-cy', e.dataset.testid));
+function fieldError(input, el, msg) { el.textContent = msg; input.setAttribute('aria-invalid', msg ? 'true' : 'false'); return !msg; }
+$('#login-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); $('#login-error').textContent = '';
+  const email = $('#email').value.trim(), password = $('#password').value;
+  const okEmail = fieldError($('#email'), $('#email-error'), !email ? 'Enter your email.' : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? '' : 'Enter a valid email address.');
+  const okPass = fieldError($('#password'), $('#password-error'), password ? '' : 'Enter your password.');
+  if (!okEmail || !okPass) return;
+  const btn = $('#login-submit'); btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) { $('#login-error').textContent = body.error || 'Sign-in failed. Try again.'; return; }
+    sessionStorage.setItem('walletUser', JSON.stringify(body.user));
+    location.assign('/');
+  } catch { $('#login-error').textContent = 'Sign-in failed. Try again.'; }
+  finally { btn.disabled = false; btn.textContent = 'Sign in'; }
+});
+</script></body></html>

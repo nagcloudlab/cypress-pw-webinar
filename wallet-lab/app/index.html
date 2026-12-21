@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dashboard · Wallet Lab</title>
+<style>
+:root{--ink:#152238;--muted:#5e6b80;--brand:#0f766e;--brand-soft:#e6f4f2;--line:#e2e8f0;--bg:#f5f7fa;--red:#b4233c;--red-soft:#fdecef;--good:#0f7a3d}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select{font:inherit}button{cursor:pointer}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.3px}.brand span{color:var(--brand)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--red)}
+.field-error,.form-error{color:var(--red);font-size:14px;min-height:20px;margin-top:4px}
+.primary{margin-top:18px;width:100%;font-weight:700;padding:12px;border:0;border-radius:12px;background:var(--brand);color:#fff}.primary:disabled{opacity:.6;cursor:progress}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px}
+header{display:flex;align-items:center;gap:16px;padding:16px 32px;background:#fff;border-bottom:1px solid var(--line)}header .spacer{flex:1}
+.link{background:none;border:0;color:var(--brand);font-weight:600}
+main{max-width:1080px;margin:0 auto;padding:28px 32px}h1{margin:0 0 20px;font-size:30px}h2{margin:0 0 6px;font-size:20px}
+.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:22px}.stack{display:grid;gap:22px;align-content:start}
+.balance-label{color:var(--muted);font-weight:600}.balance{font-size:40px;font-weight:800;letter-spacing:-1px;margin-top:4px}
+table{width:100%;border-collapse:collapse}caption{text-align:left;font-weight:700;font-size:20px;margin-bottom:8px}th,td{text-align:left;padding:10px 6px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.5px}td.amt{text-align:right;font-variant-numeric:tabular-nums}th.amt{text-align:right}.credit{color:var(--good)}
+.empty{color:var(--muted);padding:14px 0}
+.status{margin-top:14px;padding:12px 14px;border-radius:12px;font-weight:600}.status:empty{display:none}.status.pending{background:#f1f5f9}.status.success{background:var(--brand-soft);color:var(--brand)}.status.error{background:var(--red-soft);color:var(--red)}
+.trainer{background:#fff7e6;color:#8a5300;padding:10px 32px;font-weight:600}
+</style></head><body>
+<div class="trainer" id="trainer-banner" data-testid="trainer-banner" role="status" hidden>Trainer mode: balance defect enabled. Payments are deducted twice.</div>
+<header><div class="brand">wallet<span>lab</span></div><div class="spacer"></div><span id="user-name" data-testid="user-name"></span><button class="link" id="sign-out" data-testid="sign-out">Sign out</button></header>
+<main>
+<h1 id="welcome" data-testid="welcome">Welcome back</h1>
+<div class="grid">
+<div class="stack">
+<section class="card" aria-labelledby="balance-title"><div class="balance-label" id="balance-title">Available balance</div><div class="balance" id="balance" data-testid="balance" aria-live="polite">…</div></section>
+<section class="card" aria-labelledby="send-title"><h2 id="send-title">Send money</h2>
+<form id="send-form" novalidate>
+<label for="payee">Payee</label><select id="payee" data-testid="payee" aria-describedby="payee-error"><option value="">Choose a payee</option></select>
+<div class="field-error" id="payee-error" data-testid="payee-error"></div>
+<label for="amount">Amount (₹)</label><input id="amount" inputmode="decimal" data-testid="amount" aria-describedby="amount-error">
+<div class="field-error" id="amount-error" data-testid="amount-error"></div>
+<label for="note">Note (optional)</label><input id="note" maxlength="40" data-testid="note">
+<button class="primary" type="submit" id="send-button" data-testid="send-button">Send money</button>
+<div class="status" id="payment-status" data-testid="payment-status" role="status"></div>
+</form></section>
+</div>
+<section class="card"><table aria-describedby="txn-note"><caption>Recent transactions</caption>
+<thead><tr><th>Date</th><th>Description</th><th class="amt">Amount</th></tr></thead><tbody id="txn-body" data-testid="txn-body"></tbody></table>
+<div class="empty" id="txn-empty" data-testid="txn-empty" hidden>No transactions yet.</div><div id="txn-note" hidden>Newest first</div></section>
+</div></main>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const user = (() => { try { return JSON.parse(sessionStorage.getItem('walletUser')); } catch { return null; } })();
+if (!user) location.replace('/login');
+const LIMIT = 10000;
+const defect = new URLSearchParams(location.search).get('trainer') === 'balance-bug';
+const state = { balance: null, payees: [], transactions: [] };
+const money = (n) => '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const signed = (n) => (n < 0 ? '−' : '+') + money(n);
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function testAttrs() { document.querySelectorAll('[data-testid]').forEach((e) => e.setAttribute('data-cy', e.dataset.testid)); }
+
+function renderBalance() { const b = $('#balance'); b.textContent = money(state.balance); b.dataset.amount = String(state.balance); }
+function renderTransactions() {
+  // Replaces every row on each change: old row elements are discarded.
+  $('#txn-body').innerHTML = '';
+  state.transactions.forEach((t) => {
+    const tr = document.createElement('tr'); tr.dataset.testid = 'txn-row';
+    [t.date, t.description].forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+    const td = document.createElement('td'); td.className = 'amt' + (t.amount > 0 ? ' credit' : ''); td.textContent = signed(t.amount); tr.append(td);
+    $('#txn-body').append(tr);
+  });
+  $('#txn-empty').hidden = state.transactions.length > 0;
+  testAttrs();
+}
+async function getJson(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+
+async function load() {
+  $('#user-name').textContent = 'Hi, ' + user.name;
+  $('#welcome').textContent = 'Welcome back, ' + user.name;
+  $('#trainer-banner').hidden = !defect;
+  try { state.balance = (await getJson('/api/account')).balance; renderBalance(); } catch { $('#balance').textContent = 'Balance unavailable'; }
+  try {
+    state.payees = await getJson('/api/payees');
+    state.payees.forEach((p) => { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name + ' · ' + p.account; $('#payee').append(o); });
+  } catch { $('#payee-error').textContent = 'Payees could not be loaded.'; }
+  try { state.transactions = await getJson('/api/transactions'); renderTransactions(); }
+  catch { $('#txn-empty').textContent = 'Transactions could not be loaded.'; $('#txn-empty').hidden = false; }
+}
+
+function fieldError(input, el, msg) { el.textContent = msg; input.setAttribute('aria-invalid', msg ? 'true' : 'false'); return !msg; }
+function amountError(raw) {
+  if (!raw) return 'Enter an amount.';
+  if (!/^\d+(\.\d+)?$/.test(raw) || Number(raw) <= 0) return 'Enter an amount greater than zero.';
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) return 'Use at most two decimal places.';
+  if (Number(raw) > LIMIT) return 'The limit per payment is ₹10,000.';
+  if (state.balance !== null && Number(raw) > state.balance) return 'Insufficient balance.';
+  return '';
+}
+
+$('#send-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const status = $('#payment-status'); status.className = 'status'; status.textContent = '';
+  const raw = $('#amount').value.trim();
+  const okPayee = fieldError($('#payee'), $('#payee-error'), $('#payee').value ? '' : 'Choose a payee.');
+  const okAmount = fieldError($('#amount'), $('#amount-error'), amountError(raw));
+  if (!okPayee || !okAmount) return;
+  const amount = Number(raw), btn = $('#send-button');
+  btn.disabled = true; btn.textContent = 'Processing…';
+  status.className = 'status pending'; status.textContent = 'Processing payment…';
+  try {
+    const r = await fetch('/api/payments', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payeeId: $('#payee').value, amount, note: $('#note').value.trim() }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || 'Payment service is unavailable. Nothing was charged.');
+    state.balance -= defect ? amount * 2 : amount;
+    renderBalance();
+    state.transactions.unshift({ date: today(), description: 'To ' + body.payee, amount: -amount });
+    renderTransactions();
+    status.className = 'status success';
+    status.textContent = money(amount) + ' sent to ' + body.payee + '. Reference ' + body.reference + '.';
+    $('#send-form').reset();
+  } catch (err) {
+    status.className = 'status error';
+    status.textContent = err.message === 'Failed to fetch' ? 'Payment service is unavailable. Nothing was charged.' : err.message;
+  } finally { btn.disabled = false; btn.textContent = 'Send money'; }
+});
+$('#sign-out').addEventListener('click', () => { sessionStorage.removeItem('walletUser'); location.assign('/login'); });
+testAttrs();
+if (user) load();
+</script></body></html>

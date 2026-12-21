@@ -155,3 +155,16 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Webinar: test output and local files
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.auth/
+cypress/screenshots/
+cypress/videos/
+wallet-lab/cypress/screenshots/
+wallet-lab/cypress/videos/
+.qa-tmp/
+.DS_Store
